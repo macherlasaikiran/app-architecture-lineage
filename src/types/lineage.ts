@@ -11,6 +11,35 @@ export type NodeCategory =
   | 'infra'
   | 'security';
 
+export type NecessityLevel = 'required' | 'recommended' | 'optional';
+
+export interface ComparisonTable {
+  /** Heading for the side-by-side comparison table. */
+  title?: string;
+  /** Column headers — each column represents one option/framework/tool. */
+  columns: string[];
+  /** Rows representing comparison criteria; values[i] corresponds to columns[i]. */
+  rows: Array<{
+    criterion: string;
+    values: string[];
+  }>;
+}
+
+export interface NodeGuidance {
+  /** Whether a typical production application needs this component. */
+  necessity: NecessityLevel;
+  /** Concrete situations where you definitely need this node. */
+  whenNeeded: string;
+  /** When you can safely skip or defer it (for MVPs, small scale, or simpler stacks). */
+  skipWhen?: string;
+  /** Direct alternatives or substitute approaches. */
+  alternatives: string[];
+  /** Current industry patterns, defaults, and adoption direction. */
+  industryTrends: string;
+  /** Optional side-by-side comparison table where each option is a column. */
+  optionsTable?: ComparisonTable;
+}
+
 export interface ArchNode {
   id: string;
   /** Short, crisp label shown on the lineage graph node (no clutter). */
@@ -30,6 +59,8 @@ export interface ArchNode {
   howItWorks: string[];
   technologies: string[];
   tradeoffs?: string;
+  /** Optional decision metadata merged from nodeGuidance.ts for the Details Panel. */
+  guidance?: NodeGuidance;
 }
 
 export interface ArchEdge {
@@ -69,6 +100,30 @@ export interface CategoryMeta {
   accentVar: string;
   softVar: string;
 }
+
+export const NECESSITY_META: Record<
+  NecessityLevel,
+  { label: string; shortLabel: string; colorVar: string; softVar: string }
+> = {
+  required: {
+    label: 'Usually Required',
+    shortLabel: 'Required',
+    colorVar: 'var(--nec-required)',
+    softVar: 'var(--nec-required-soft)',
+  },
+  recommended: {
+    label: 'Recommended',
+    shortLabel: 'Recommended',
+    colorVar: 'var(--nec-recommended)',
+    softVar: 'var(--nec-recommended-soft)',
+  },
+  optional: {
+    label: 'Optional / Scale-Based',
+    shortLabel: 'Optional',
+    colorVar: 'var(--nec-optional)',
+    softVar: 'var(--nec-optional-soft)',
+  },
+};
 
 export const CATEGORY_META: Record<NodeCategory, CategoryMeta> = {
   client:     { label: 'Client & UI',         accentVar: 'var(--cat-client)',     softVar: 'var(--cat-client-soft)' },

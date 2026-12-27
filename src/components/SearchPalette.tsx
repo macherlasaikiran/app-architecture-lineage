@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCH_NODES } from '../data/architecture';
+import { NODE_GUIDANCE } from '../data/nodeGuidance';
 import { getAncestors, nodeMap } from '../engine/lineageLayout';
 import { CATEGORY_META } from '../types/lineage';
 import { NodeIcon } from './NodeIcon';
@@ -27,13 +28,17 @@ export function SearchPalette({ open, onClose, onJumpToNode }: SearchPaletteProp
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
-      ? ARCH_NODES.filter(
-          (n) =>
+      ? ARCH_NODES.filter((n) => {
+          const g = NODE_GUIDANCE[n.id];
+          return (
             n.label.toLowerCase().includes(q) ||
             n.role.toLowerCase().includes(q) ||
             n.technologies.some((t) => t.toLowerCase().includes(q)) ||
-            n.summary.toLowerCase().includes(q)
-        )
+            n.summary.toLowerCase().includes(q) ||
+            (g?.alternatives.some((a) => a.toLowerCase().includes(q)) ?? false) ||
+            (g?.optionsTable?.columns.some((c) => c.toLowerCase().includes(q)) ?? false)
+          );
+        })
       : ARCH_NODES.slice(0, 10);
     return list.slice(0, 14);
   }, [query]);

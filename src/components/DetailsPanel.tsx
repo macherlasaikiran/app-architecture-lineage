@@ -3,13 +3,24 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpLeft,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  CircleDashed,
   Clock,
+  Columns2,
+  Compass,
+  Maximize2,
+  Minimize2,
   Play,
+  Shuffle,
   Sparkles,
+  TrendingUp,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
+import { SIMULATIONS } from '../data/architecture';
+import { NODE_GUIDANCE } from '../data/nodeGuidance';
 import {
   childrenMap,
   getAncestors,
@@ -18,8 +29,12 @@ import {
   nodeMap,
   type ProjectedEdgeData,
 } from '../engine/lineageLayout';
-import { SIMULATIONS } from '../data/architecture';
-import { CATEGORY_META, type SimulationScenario } from '../types/lineage';
+import {
+  CATEGORY_META,
+  NECESSITY_META,
+  type NecessityLevel,
+  type SimulationScenario,
+} from '../types/lineage';
 import { NodeIcon } from './NodeIcon';
 
 interface DetailsPanelProps {
@@ -33,6 +48,12 @@ interface DetailsPanelProps {
   onQuickExplore: (expandIds: string[], focusId: string) => void;
 }
 
+function NecessityIcon({ level }: { level: NecessityLevel }) {
+  if (level === 'required') return <CheckCircle2 size={12} />;
+  if (level === 'recommended') return <Compass size={12} />;
+  return <CircleDashed size={12} />;
+}
+
 export function DetailsPanel({
   selectedId,
   selectedEdge,
@@ -43,6 +64,8 @@ export function DetailsPanel({
   onStartSimulation,
   onQuickExplore,
 }: DetailsPanelProps) {
+  const [isWide, setIsWide] = useState(false);
+
   // Edge inspection view
   if (selectedEdge && !selectedId) {
     const src = nodeMap.get(selectedEdge.source);
@@ -127,9 +150,8 @@ export function DetailsPanel({
             </div>
             <h2>Explore Live Lineage</h2>
             <p>
-              Click any node to inspect details here, hover to trace its full upstream &amp;
-              downstream path, or click <strong>+</strong> to expand subsystems right inside the
-              connected graph.
+              Click any node to see whether it’s <strong>required or optional</strong>, compare
+              options side by side in tables, explore alternatives, and see what the industry uses.
             </p>
           </div>
 
@@ -139,34 +161,34 @@ export function DetailsPanel({
               <button
                 type="button"
                 className="details-cta-card"
-                onClick={() => onQuickExplore(['ui', 'ui_webserver', 'ws_apache'], 'ap_mpm')}
+                onClick={() => onQuickExplore(['ui', 'ui_web'], 'web_frameworks')}
+              >
+                <span className="details-cta-title">Compare UI Frameworks</span>
+                <span className="details-cta-sub">React · Angular · Vue · Svelte table</span>
+              </button>
+              <button
+                type="button"
+                className="details-cta-card"
+                onClick={() => onQuickExplore(['ui', 'ui_webserver', 'ws_apache'], 'ui_webserver')}
               >
                 <span className="details-cta-title">UI → Web Server → Apache</span>
-                <span className="details-cta-sub">Expand MPM, modules &amp; C/APR inline</span>
+                <span className="details-cta-sub">Apache · Nginx · Caddy · Managed Edge</span>
               </button>
               <button
                 type="button"
                 className="details-cta-card"
-                onClick={() => onQuickExplore(['ui', 'ui_web', 'web_languages'], 'lang_ts')}
+                onClick={() => onQuickExplore(['app_server'], 'app_langs')}
               >
-                <span className="details-cta-title">Web Languages &amp; Browser</span>
-                <span className="details-cta-sub">HTML, CSS, TS, JS, WASM → V8</span>
+                <span className="details-cta-title">Compare Backend Languages</span>
+                <span className="details-cta-sub">Node/TS · Python · Java/Kotlin · Go · Rust</span>
               </button>
               <button
                 type="button"
                 className="details-cta-card"
-                onClick={() => onQuickExplore(['ui', 'ui_mobile'], 'mob_ios')}
+                onClick={() => onQuickExplore(['database', 'db_sql'], 'db_sql')}
               >
-                <span className="details-cta-title">Mobile App Stack</span>
-                <span className="details-cta-sub">iOS, Android, Cross-Platform &amp; Stores</span>
-              </button>
-              <button
-                type="button"
-                className="details-cta-card"
-                onClick={() => onQuickExplore(['database', 'db_sql'], 'sql_indexes')}
-              >
-                <span className="details-cta-title">Inside a SQL Database</span>
-                <span className="details-cta-sub">Planner, B-Tree, MVCC/WAL &amp; Disk</span>
+                <span className="details-cta-title">Database &amp; SQL Engines</span>
+                <span className="details-cta-sub">PostgreSQL · MySQL · SQLite · CockroachDB</span>
               </button>
             </div>
           </section>
@@ -209,17 +231,23 @@ export function DetailsPanel({
   if (!node) return null;
 
   const meta = CATEGORY_META[node.category];
+  const guidance = NODE_GUIDANCE[node.id];
+  const necMeta = guidance ? NECESSITY_META[guidance.necessity] : null;
   const kids = childrenMap.get(node.id) ?? [];
   const totalDesc = getDescendantCount(node.id);
   const isExpanded = expandedIds.has(node.id);
+  const hasTable = Boolean(guidance?.optionsTable);
   const ancestors = getAncestors(node.id)
     .map((id) => nodeMap.get(id))
     .filter((n): n is NonNullable<typeof n> => Boolean(n));
   const { upstream, downstream } = getDirectConnections(node.id);
 
+  // Auto-use wider layout slightly when user toggles Wide mode on tables
+  const panelCls = ['details-panel', isWide ? 'is-wide' : ''].filter(Boolean).join(' ');
+
   return (
     <aside
-      className="details-panel"
+      className={panelCls}
       style={
         {
           '--node-accent': meta.accentVar,
@@ -251,12 +279,40 @@ export function DetailsPanel({
               <p className="details-role">{node.role}</p>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close details">
-            <X size={15} />
-          </button>
+
+          <div className="details-header-actions">
+            {hasTable && (
+              <button
+                type="button"
+                className="icon-btn hide-mobile"
+                onClick={() => setIsWide((w) => !w)}
+                title={isWide ? 'Narrow details panel' : 'Widen panel for comparison table'}
+                aria-label={isWide ? 'Narrow details panel' : 'Widen details panel'}
+              >
+                {isWide ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
+            )}
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close details">
+              <X size={15} />
+            </button>
+          </div>
         </div>
 
         <div className="details-meta-row">
+          {necMeta && guidance && (
+            <span
+              className="details-necessity-pill"
+              style={
+                {
+                  '--nec-color': necMeta.colorVar,
+                  '--nec-soft': necMeta.softVar,
+                } as React.CSSProperties
+              }
+            >
+              <NecessityIcon level={guidance.necessity} />
+              {necMeta.shortLabel}
+            </span>
+          )}
           <span className="details-badge">{meta.label}</span>
           <span className="details-chip">
             {node.platforms.length === 2 ? 'Web & Mobile' : node.platforms[0] === 'web' ? 'Web' : 'Mobile'}
@@ -296,12 +352,115 @@ export function DetailsPanel({
       <div className="details-scroll">
         <p className="details-summary">{node.summary}</p>
 
+        {/* Do You Need This? Decision Guide */}
+        {guidance && necMeta && (
+          <section
+            className="decision-card"
+            style={
+              {
+                '--nec-color': necMeta.colorVar,
+                '--nec-soft': necMeta.softVar,
+              } as React.CSSProperties
+            }
+          >
+            <div className="decision-card-head">
+              <span className="decision-card-title">Do You Need This?</span>
+              <span className="decision-card-status">
+                <NecessityIcon level={guidance.necessity} />
+                {necMeta.label}
+              </span>
+            </div>
+            <div className="decision-block">
+              <span className="decision-label">When needed</span>
+              <p>{guidance.whenNeeded}</p>
+            </div>
+            {guidance.skipWhen && (
+              <div className="decision-block">
+                <span className="decision-label is-skip">When you can skip / defer</span>
+                <p>{guidance.skipWhen}</p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Side-by-side Options Table (each option is a COLUMN!) */}
+        {guidance?.optionsTable && (
+          <section className="details-section">
+            <div className="table-section-head">
+              <h3 className="details-section-title">
+                <Columns2 size={12} /> {guidance.optionsTable.title ?? 'Options Compared'}
+              </h3>
+              {!isWide && (
+                <button
+                  type="button"
+                  className="table-expand-link hide-mobile"
+                  onClick={() => setIsWide(true)}
+                >
+                  Widen ⤢
+                </button>
+              )}
+            </div>
+            <div className="options-table-wrap">
+              <table className="options-table">
+                <thead>
+                  <tr>
+                    <th className="options-sticky-col">Criteria</th>
+                    {guidance.optionsTable.columns.map((col) => (
+                      <th key={col}>{col}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {guidance.optionsTable.rows.map((row) => (
+                    <tr key={row.criterion}>
+                      <th scope="row" className="options-sticky-col">
+                        {row.criterion}
+                      </th>
+                      {row.values.map((val, idx) => (
+                        <td key={`${row.criterion}-${idx}`}>{val}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* Industry Trends & Adoption */}
+        {guidance?.industryTrends && (
+          <section className="industry-card">
+            <div className="industry-card-head">
+              <TrendingUp size={13} />
+              <span>What the Industry Follows</span>
+            </div>
+            <p>{guidance.industryTrends}</p>
+          </section>
+        )}
+
+        {/* Alternatives */}
+        {guidance && guidance.alternatives.length > 0 && (
+          <section className="details-section">
+            <h3 className="details-section-title">
+              <Shuffle size={12} /> Alternatives &amp; Substitutes
+            </h3>
+            <div className="tech-tags">
+              {guidance.alternatives.map((alt) => (
+                <span key={alt} className="alt-tag">
+                  {alt}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
         {kids.length > 0 && (
           <section className="details-section">
             <h3 className="details-section-title">Inside {node.label} ({kids.length})</h3>
             <div className="details-link-stack">
               {kids.map((child) => {
                 const cMeta = CATEGORY_META[child.category];
+                const cNec = NODE_GUIDANCE[child.id]?.necessity;
                 const grandKids = childrenMap.get(child.id)?.length ?? 0;
                 return (
                   <button
@@ -316,7 +475,7 @@ export function DetailsPanel({
                       <strong>{child.label}</strong>
                     </span>
                     <span className="details-link-meta">
-                      {grandKids > 0 ? `+${grandKids}` : child.role}
+                      {grandKids > 0 ? `+${grandKids}` : cNec ? NECESSITY_META[cNec].shortLabel : child.role}
                     </span>
                   </button>
                 );
